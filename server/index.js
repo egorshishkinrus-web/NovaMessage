@@ -111,6 +111,14 @@ app.post('/api/auth/login', asyncRoute(async(req,res)=>{
   if (!user || !user.password_hash || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:'Неверный никнейм или пароль'});
   res.json({ token:sign(user), user:publicUser(user) });
 }));
+app.get('/api/calls/incoming',auth,asyncRoute(async(req,res)=>{
+  const {rows}=await pool.query(`SELECT c.id,c.conversation_id,c.call_type,c.offer,c.created_at,u.id AS caller_id,u.display_name AS caller_name
+    FROM calls c JOIN conversation_members cm ON cm.conversation_id=c.conversation_id AND cm.user_id=$1
+    JOIN users u ON u.id=c.caller_id
+    WHERE c.status='ringing' AND c.expires_at>NOW() AND c.caller_id<>$1
+    ORDER BY c.created_at DESC LIMIT 3`,[req.user.id]);
+  res.json({calls:rows.map(c=>({callId:c.id,conversationId:c.conversation_id,callType:c.call_type,offer:c.offer,createdAt:c.created_at,from:{id:c.caller_id,displayName:c.caller_name}}))});
+}));
 app.post('/api/devices/push-token',auth,asyncRoute(async(req,res)=>{
   const token=String(req.body.token||'').trim();
   const platform=String(req.body.platform||'');
@@ -232,22 +240,23 @@ io.on('connection',socket=>{
       io.to(`conversation:${conversationId}`).emit('message:new',message);
     } catch(e){ console.error('message:send',e); socket.emit('message:error',{clientId,error:'Не удалось отправить сообщение'}); }
   });
-  socket.on('call:start',async({conversationId,callType,offer}={})=>{
+  socket.on('call:start',async({conversationId,callType,offer,callId}={})=>{
     if(!conversationId||!['audio','video'].includes(callType))return;
     const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
     if(!rowCount)return;
     const peers=await pool.query('SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id<>$2',[conversationId,socket.user.id]);
     if(!peers.rowCount)return socket.emit('call:error',{error:'В чате нет собеседника'});
+    const id=callId||crypto.randomUUID();
+    await pool.query("INSERT INTO calls(id,conversation_id,caller_id,call_type,offer,status,expires_at) VALUES($1,$2,$3,$4,$5::jsonb,'ringing',NOW()+INTERVAL '60 seconds') ON CONFLICT(id) DO NOTHING",[id,conversationId,socket.user.id,callType,JSON.stringify(offer)]);
     socket.data.activeCall=conversationId;
     if(firebaseMessaging){
       const tokens=await pool.query('SELECT user_id,token FROM device_tokens WHERE user_id=ANY($1::uuid[])', [peers.rows.map(p=>p.user_id)]);
-      const callId=crypto.randomUUID();
       for(const peer of peers.rows){
         const peerTokens=tokens.rows.filter(t=>t.user_id===peer.user_id).map(t=>t.token);
         if(peerTokens.length)firebaseMessaging.sendEachForMulticast({tokens:peerTokens,data:{type:'incoming_call',callId,conversationId,callType,callerName:socket.user.display_name},android:{priority:'high',ttl:45000}}).catch(err=>console.error('FCM call notification failed',err));
       }
     }
-    for(const peer of peers.rows)io.to('user:'+peer.user_id).emit('call:incoming',{conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
+    for(const peer of peers.rows)io.to('user:'+peer.user_id).emit('call:incoming',{callId:id,conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
   });
   for(const event of ['call:offer','call:answer','call:ice','call:end','call:reject']){
     socket.on(event,async(payload={})=>{
@@ -255,6 +264,9 @@ io.on('connection',socket=>{
       if(!conversationId)return;
       const peers=await pool.query('SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id<>$2',[conversationId,socket.user.id]);
       if(!peers.rowCount)return;
+      if(payload.callId&&event==='call:answer')await pool.query("UPDATE calls SET status='accepted' WHERE id=$1 AND caller_id<>$2 AND status='ringing'",[payload.callId,socket.user.id]);
+      if(payload.callId&&event==='call:reject')await pool.query("UPDATE calls SET status='rejected' WHERE id=$1 AND status='ringing'",[payload.callId]);
+      if(payload.callId&&event==='call:end')await pool.query("UPDATE calls SET status='ended' WHERE id=$1 AND status IN ('ringing','accepted')",[payload.callId]);
       for(const peer of peers.rows)io.to('user:'+peer.user_id).emit(event,{...payload,from:{id:socket.user.id,displayName:socket.user.display_name}});
     });
   }
