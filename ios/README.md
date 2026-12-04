@@ -9,4 +9,4 @@ A release iOS client must:
 - connect CallKit actions to a native WebRTC audio/video session;
 - configure APNs VoIP credentials and production entitlements in the Apple Developer account.
 
-This is not yet a compiled iOS app or a complete CallKit implementation. Apple Developer signing, APNs keys, a registered bundle identifier and real-device validation are required.
+The Swift PushKit/CallKit bridge source is included, but this is not yet a compiled iOS app or a complete media call implementation. Apple Developer signing, APNs keys, a registered bundle identifier and real-device validation are required.
