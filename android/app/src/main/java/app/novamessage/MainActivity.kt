@@ -29,7 +29,7 @@ class MainActivity : Activity() {
         webView.settings.domStorageEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.settings.allowFileAccess = false
-        val trustedHost = Uri.parse(BuildConfig.NOVA_URL).host
+        val trustedHost = Uri.parse(BuildConfig.NOVA_WEB_URL).host
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                 if (request.url.host == trustedHost) return false
@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(NovaNativeBridge(this), "NovaNative")
         setContentView(webView)
-        webView.loadUrl(BuildConfig.NOVA_URL)
+        webView.loadUrl(BuildConfig.NOVA_WEB_URL)
     }
 
     private fun requestRuntimePermissions() {
