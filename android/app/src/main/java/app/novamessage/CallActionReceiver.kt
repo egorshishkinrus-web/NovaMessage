@@ -9,6 +9,9 @@ class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val callId = intent.getStringExtra("callId") ?: return
         context.getSystemService(NotificationManager::class.java).cancel(callId.hashCode())
+        if (intent.action == "app.novamessage.CALL_DECLINE") {
+            PushTokenRegistrar.rejectCall(context, intent.getStringExtra("conversationId"), callId)
+        }
         if (intent.action == "app.novamessage.CALL_ANSWER") {
             val activity = Intent(context, CallActivity::class.java).apply {
                 putExtras(intent)
