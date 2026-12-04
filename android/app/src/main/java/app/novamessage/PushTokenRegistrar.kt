@@ -30,7 +30,7 @@ object PushTokenRegistrar {
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             if (jwt != null) {
                 val body = JSONObject().put("token", token).toString().toRequestBody(jsonType)
-                val request = Request.Builder().url(BuildConfig.NOVA_URL.trimEnd('/') + "/api/devices/push-token")
+                val request = Request.Builder().url(BuildConfig.NOVA_API_URL.trimEnd('/') + "/api/devices/push-token")
                     .delete(body).header("Authorization", "Bearer $jwt").build()
                 client.newCall(request).enqueue(object : okhttp3.Callback {
                     override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
@@ -46,7 +46,7 @@ object PushTokenRegistrar {
         if (conversationId.isNullOrBlank()) return
         val jwt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(JWT, null) ?: return
         val body = "{}".toRequestBody(jsonType)
-        val request = Request.Builder().url(BuildConfig.NOVA_URL.trimEnd('/') + "/api/calls/" + callId + "/reject")
+        val request = Request.Builder().url(BuildConfig.NOVA_API_URL.trimEnd('/') + "/api/calls/" + callId + "/reject")
             .post(body).header("Authorization", "Bearer $jwt").build()
         client.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
@@ -56,7 +56,7 @@ object PushTokenRegistrar {
 
     private fun register(context: Context, jwt: String, token: String) {
         val body = JSONObject().put("token", token).put("platform", "android").toString().toRequestBody(jsonType)
-        val request = Request.Builder().url(BuildConfig.NOVA_URL.trimEnd('/') + "/api/devices/push-token")
+        val request = Request.Builder().url(BuildConfig.NOVA_API_URL.trimEnd('/') + "/api/devices/push-token")
             .post(body).header("Authorization", "Bearer $jwt").build()
         client.newCall(request).enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
