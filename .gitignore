@@ -11,3 +11,6 @@ android/app/build/
 android/app/google-services.json
 *.jks
 *.keystore
+*.p8
+service-account*.json
+firebase-service-account*.json
