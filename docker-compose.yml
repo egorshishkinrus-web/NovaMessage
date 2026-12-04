@@ -6,8 +6,6 @@ services:
       POSTGRES_DB: novamessage
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-    ports:
-      - "5432:5432"
     volumes:
       - nova_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -15,5 +13,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/novamessage
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CORS_ORIGIN: ${APP_URL:-http://localhost:3000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
 volumes:
   nova_pgdata:
