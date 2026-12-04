@@ -44,6 +44,7 @@ class NovaMessagingService : FirebaseMessagingService() {
             putExtra("callId", callId)
             putExtra("callerName", caller)
             putExtra("callType", callType)
+            putExtra("conversationId", message.data["conversationId"])
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val fullScreen = PendingIntent.getActivity(this, callId.hashCode() + 2, callActivityIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
