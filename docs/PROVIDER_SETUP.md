@@ -15,8 +15,8 @@ These steps create the external application identifiers. Never commit private ke
 1. Enroll in the Apple Developer Program and create/enable a primary App ID.
 2. Create a **Services ID** for web sign-in and associate it with the primary App ID.
 3. Configure the website domain and return URL in the Services ID configuration.
-4. Set `APPLE_CLIENT_ID` to the Services ID identifier and `APPLE_REDIRECT_URI` to the exact registered return URL.
-5. Restart the backend. The browser uses Sign in with Apple JS and the server verifies the identity token audience and signature.
+4. Set `APPLE_CLIENT_ID` to the Services ID identifier and `APPLE_REDIRECT_URI` to the exact registered return URL. Set `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` from the Apple Developer key created for Sign in with Apple.
+5. Restart the backend. The browser uses Sign in with Apple JS; the server exchanges the one-time authorization code using the Apple client secret, then verifies the signed identity token, audience and nonce. Keep the `.p8` private key server-side and store newlines as `\\n` if needed.
 
 Apple web sign-in requires the Apple Developer account and domain verification. The first authorization may provide the user's name; Apple may not send it again.
 
