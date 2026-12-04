@@ -1,0 +1,170 @@
+import 'dotenv/config';
+import express from 'express';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
+import helmet from 'helmet';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import pg from 'pg';
+import { Server as SocketServer } from 'socket.io';
+
+const { Pool } = pg;
+const app = express();
+const httpServer = http.createServer(app);
+const allowedOrigins = (process.env.CORS_ORIGIN || process.env.APP_URL || 'http://localhost:5173').split(',').map(s=>s.trim());
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined });
+const io = new SocketServer(httpServer, { cors: { origin: allowedOrigins, credentials: true } });
+const PORT = Number(process.env.PORT || 3000);
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!process.env.DATABASE_URL || !JWT_SECRET || JWT_SECRET.length < 32) {
+  console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.');
+  process.exit(1);
+}
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(express.json({ limit: '1mb' }));
+app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
+
+const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
+await pool.query(schema);
+
+const sign = user => jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: '14d', issuer: 'novamessage' });
+const publicUser = u => ({ id: u.id, username: u.username, displayName: u.display_name, avatarUrl: u.avatar_url || null, createdAt: u.created_at });
+async function auth(req,res,next) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i,'');
+  try {
+    if (!token) throw new Error('missing');
+    const payload = jwt.verify(token, JWT_SECRET, { issuer: 'novamessage' });
+    const { rows } = await pool.query('SELECT id, username, display_name, avatar_url, created_at FROM users WHERE id=$1',[payload.sub]);
+    if (!rows[0]) return res.status(401).json({ error:'Аккаунт не найден' });
+    req.user = rows[0]; next();
+  } catch { return res.status(401).json({ error:'Требуется войти в аккаунт' }); }
+}
+const asyncRoute = fn => (req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
+
+app.get('/api/health', asyncRoute(async(_req,res)=>{
+  await pool.query('SELECT 1');
+  res.json({ ok:true, service:'NovaMessage API' });
+}));
+app.post('/api/auth/register', asyncRoute(async(req,res)=>{
+  const username = String(req.body.username || '').trim().toLowerCase();
+  const displayName = String(req.body.displayName || '').trim();
+  const password = String(req.body.password || '');
+  if (!/^[a-z0-9_]{3,24}$/.test(username)) return res.status(400).json({error:'Никнейм: 3–24 символа, латиница, цифры и _'});
+  if (displayName.length < 2 || displayName.length > 40) return res.status(400).json({error:'Имя должно содержать от 2 до 40 символов'});
+  if (password.length < 10 || password.length > 72) return res.status(400).json({error:'Пароль должен содержать от 10 до 72 символов'});
+  const hash = await bcrypt.hash(password, 12);
+  try {
+    const { rows } = await pool.query('INSERT INTO users(username,display_name,password_hash) VALUES($1,$2,$3) RETURNING id,username,display_name,avatar_url,created_at',[username,displayName,hash]);
+    const user = rows[0]; res.status(201).json({ token:sign(user), user:publicUser(user) });
+  } catch(e) { if(e.code==='23505') return res.status(409).json({error:'Этот никнейм уже занят'}); throw e; }
+}));
+app.post('/api/auth/login', asyncRoute(async(req,res)=>{
+  const username = String(req.body.username || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const { rows } = await pool.query('SELECT * FROM users WHERE username=$1',[username]);
+  const user = rows[0];
+  if (!user || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:'Неверный никнейм или пароль'});
+  res.json({ token:sign(user), user:publicUser(user) });
+}));
+app.get('/api/me',auth,(req,res)=>res.json({user:publicUser(req.user)}));
+app.get('/api/users',auth,asyncRoute(async(req,res)=>{
+  const q = String(req.query.q || '').trim().toLowerCase();
+  if(q.length<2) return res.json({users:[]});
+  const { rows } = await pool.query(`SELECT id,username,display_name,avatar_url,created_at FROM users WHERE id<>$1 AND (username ILIKE $2 OR display_name ILIKE $2) ORDER BY display_name LIMIT 20`,[req.user.id,`%${q.replace(/[\\%_]/g,'\\$&')}%`]);
+  res.json({users:rows.map(publicUser)});
+}));
+app.get('/api/conversations',auth,asyncRoute(async(req,res)=>{
+  const { rows } = await pool.query(`
+    SELECT c.id,c.created_at,
+      (SELECT json_build_object('id',u.id,'username',u.username,'displayName',u.display_name,'avatarUrl',u.avatar_url)
+       FROM conversation_members cm2 JOIN users u ON u.id=cm2.user_id
+       WHERE cm2.conversation_id=c.id AND u.id<>$1 LIMIT 1) AS peer,
+      (SELECT json_build_object('id',m.id,'senderId',m.sender_id,'body',m.body,'createdAt',m.created_at)
+       FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
+      (SELECT COUNT(*)::int FROM messages m JOIN conversation_members cm3 ON cm3.conversation_id=m.conversation_id
+       WHERE m.conversation_id=c.id AND cm3.user_id=$1 AND m.sender_id<>$1 AND m.read_at IS NULL) AS unread
+    FROM conversations c JOIN conversation_members cm ON cm.conversation_id=c.id
+    WHERE cm.user_id=$1 ORDER BY COALESCE((SELECT MAX(created_at) FROM messages WHERE conversation_id=c.id),c.created_at) DESC
+  `,[req.user.id]);
+  res.json({conversations:rows});
+}));
+app.post('/api/conversations/direct',auth,asyncRoute(async(req,res)=>{
+  const peerId = String(req.body.userId || '');
+  if(!peerId || peerId===req.user.id) return res.status(400).json({error:'Выберите другого пользователя'});
+  const { rows:peerRows } = await pool.query('SELECT id FROM users WHERE id=$1',[peerId]);
+  if(!peerRows[0]) return res.status(404).json({error:'Пользователь не найден'});
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const existing=await client.query(`SELECT c.id FROM conversations c JOIN conversation_members a ON a.conversation_id=c.id AND a.user_id=$1 JOIN conversation_members b ON b.conversation_id=c.id AND b.user_id=$2 WHERE c.kind='direct' LIMIT 1`,[req.user.id,peerId]);
+    let conversationId=existing.rows[0]?.id;
+    if(!conversationId){
+      const c=await client.query("INSERT INTO conversations(kind) VALUES('direct') RETURNING id");
+      conversationId=c.rows[0].id;
+      await client.query('INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2),($1,$3)',[conversationId,req.user.id,peerId]);
+    }
+    await client.query('COMMIT');
+    res.status(201).json({conversationId});
+  } catch(e){await client.query('ROLLBACK');throw e} finally{client.release()}
+}));
+app.get('/api/conversations/:id/messages',auth,asyncRoute(async(req,res)=>{
+  const id=req.params.id;
+  const member=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[id,req.user.id]);
+  if(!member.rowCount) return res.status(404).json({error:'Чат не найден'});
+  const before=req.query.before?new Date(req.query.before):null;
+  const params=before?[id,before]:[id];
+  const { rows }=await pool.query(`SELECT m.id,m.conversation_id,m.sender_id,m.body,m.created_at,u.username,u.display_name
+    FROM messages m JOIN users u ON u.id=m.sender_id
+    WHERE m.conversation_id=$1 ${before?'AND m.created_at < $2':''}
+    ORDER BY m.created_at DESC LIMIT 50`,params);
+  await pool.query('UPDATE messages SET read_at=NOW() WHERE conversation_id=$1 AND sender_id<>$2 AND read_at IS NULL',[id,req.user.id]);
+  res.json({messages:rows.reverse().map(m=>({id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,createdAt:m.created_at,sender:{username:m.username,displayName:m.display_name}}))});
+}));
+
+io.use(async(socket,next)=>{
+  try {
+    const token=socket.handshake.auth?.token;
+    const payload=jwt.verify(token,JWT_SECRET,{issuer:'novamessage'});
+    const {rows}=await pool.query('SELECT id,username,display_name FROM users WHERE id=$1',[payload.sub]);
+    if(!rows[0]) return next(new Error('Unauthorized'));
+    socket.user=rows[0]; next();
+  } catch { next(new Error('Unauthorized')); }
+});
+io.on('connection',socket=>{
+  socket.on('conversation:join',async({conversationId}={})=>{
+    if(!conversationId) return;
+    const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
+    if(rowCount) socket.join(`conversation:${conversationId}`);
+  });
+  socket.on('message:send',async({conversationId,body,clientId}={})=>{
+    try {
+      const text=String(body||'').trim();
+      if(!conversationId||!text||text.length>4000) return socket.emit('message:error',{clientId,error:'Сообщение пустое или слишком длинное'});
+      const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
+      if(!rowCount) return socket.emit('message:error',{clientId,error:'Нет доступа к этому чату'});
+      const {rows}=await pool.query('INSERT INTO messages(conversation_id,sender_id,body) VALUES($1,$2,$3) RETURNING id,conversation_id,sender_id,body,created_at',[conversationId,socket.user.id,text]);
+      const m=rows[0];
+      const message={id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,createdAt:m.created_at,sender:{username:socket.user.username,displayName:socket.user.display_name},clientId};
+      io.to(`conversation:${conversationId}`).emit('message:new',message);
+    } catch(e){ console.error('message:send',e); socket.emit('message:error',{clientId,error:'Не удалось отправить сообщение'}); }
+  });
+  socket.on('typing:set',async({conversationId,typing}={})=>{
+    if(!conversationId)return;
+    const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
+    if(rowCount) socket.to(`conversation:${conversationId}`).emit('typing:update',{conversationId,userId:socket.user.id,displayName:socket.user.display_name,typing:!!typing});
+  });
+});
+
+const __dirname=path.dirname(fileURLToPath(import.meta.url));
+if(process.env.NODE_ENV==='production'){
+  const dist=path.resolve(__dirname,'../dist');
+  app.use(express.static(dist));
+  app.get('*',(req,res)=>res.sendFile(path.join(dist,'index.html')));
+}
+app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:'Внутренняя ошибка сервера'});});
+httpServer.listen(PORT,()=>console.log(`NovaMessage API listening on :${PORT}`));
