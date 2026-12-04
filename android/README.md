@@ -10,7 +10,7 @@ This is an Android native integration scaffold, not a release-ready APK.
 
 1. Create a Firebase Android app with application ID `app.novamessage`.
 2. Download its `google-services.json` into `android/app/` (never commit production Firebase credentials).
-3. Configure FCM HTTP v1 sending on the backend; send high-priority data messages with `type=incoming_call`, `callId`, `callerName`, `callType` and conversation metadata.
+3. Configure the server secret `FIREBASE_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. The API sends high-priority data messages to tokens registered at `POST /api/devices/push-token` with `{token, platform: 'android'}`. The native login flow must register/refresh the FCM token after the user authenticates. The server sends data messages with `type=incoming_call`, `callId`, `callerName`, `callType` and conversation metadata.
 4. Request notification permission on Android 13+ and guide the user to allow full-screen notifications where required.
 5. Connect CallActivity to the authenticated native WebRTC client and backend call lifecycle. The current activity is a notification/UX bridge only; it does not yet carry media itself.
 
