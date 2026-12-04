@@ -17,6 +17,8 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - uses: actions/configure-pages@v5
       - name: Validate backend URL
         run: |
