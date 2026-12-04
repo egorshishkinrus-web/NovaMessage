@@ -12,7 +12,8 @@ A real-time messaging application foundation. No cryptocurrency, token or wallet
 - Authenticated photo/file uploads (25 MB limit) and browser voice-note recording
 - WebRTC 1:1 audio/video calling with Socket.IO signaling (TURN relay recommended)
 - Google Identity Services and Sign in with Apple integration points (provider IDs required)
-- Responsive web client and Docker-based local deployment
+- Responsive web client, installable PWA shell and Docker-based local deployment
+- Electron Windows desktop wrapper and manual GitHub Pages publishing workflow
 
 ## Run the application locally
 
@@ -55,3 +56,12 @@ Native Android/iOS lock-screen call UI, push notifications, TURN relay service c
 
 ## Security
 Passwords are stored as bcrypt hashes. Access tokens are signed server-side. Message contents are stored on the server; this initial release is **not end-to-end encrypted**. Use HTTPS in production and never commit real credentials.
+
+
+## Public web address (GitHub Pages)
+
+A manual-only GitHub Pages workflow is included. GitHub can provide a free address like `https://egorshishkinrus-web.github.io/NovaMessage/`. Pages hosts only the static web client; it does not run this Node.js API, Socket.IO server or PostgreSQL. Before publishing, deploy the API to an HTTPS host, set the repository Actions secret `VITE_API_URL` to that API origin, enable GitHub Pages with GitHub Actions as the source, then manually run **Publish NovaMessage web client**. A custom domain additionally requires owning the domain and configuring its DNS records.
+
+## OAuth and calls configuration
+
+Set `GOOGLE_CLIENT_ID` and `APPLE_CLIENT_ID` (plus `APPLE_REDIRECT_URI`) after registering the matching web applications with Google Cloud and Apple Developer. WebRTC signaling and browser media capture are implemented for one-to-one calls. For reliable connections across restrictive networks, configure a TURN provider using `TURN_URLS`, `TURN_USERNAME` and `TURN_CREDENTIAL`. The included Android folder is an FCM/CallStyle incoming-call integration scaffold, not a finished native messenger; it still needs Firebase credentials, push-token registration, native media integration and device testing.
