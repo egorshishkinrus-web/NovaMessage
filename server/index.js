@@ -105,7 +105,7 @@ app.post('/api/auth/login', asyncRoute(async(req,res)=>{
   const password = String(req.body.password || '');
   const { rows } = await pool.query('SELECT * FROM users WHERE username=$1',[username]);
   const user = rows[0];
-  if (!user || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:'Неверный никнейм или пароль'});
+  if (!user || !user.password_hash || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:'Неверный никнейм или пароль'});
   res.json({ token:sign(user), user:publicUser(user) });
 }));
 app.get('/api/me',auth,(req,res)=>res.json({user:publicUser(req.user)}));
@@ -192,6 +192,7 @@ io.use(async(socket,next)=>{
   } catch { next(new Error('Unauthorized')); }
 });
 io.on('connection',socket=>{
+  socket.join('user:'+socket.user.id);
   socket.on('conversation:join',async({conversationId}={})=>{
     if(!conversationId) return;
     const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
@@ -224,15 +225,15 @@ io.on('connection',socket=>{
     const peers=await pool.query('SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id<>$2',[conversationId,socket.user.id]);
     if(!peers.rowCount)return socket.emit('call:error',{error:'В чате нет собеседника'});
     socket.data.activeCall=conversationId;
-    socket.to(`conversation:${conversationId}`).emit('call:incoming',{conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
+    for(const peer of peers.rows)io.to('user:'+peer.user_id).emit('call:incoming',{conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
   });
   for(const event of ['call:offer','call:answer','call:ice','call:end','call:reject']){
     socket.on(event,async(payload={})=>{
       const conversationId=payload.conversationId;
       if(!conversationId)return;
-      const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
-      if(!rowCount)return;
-      socket.to(`conversation:${conversationId}`).emit(event,{...payload,from:{id:socket.user.id,displayName:socket.user.display_name}});
+      const peers=await pool.query('SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id<>$2',[conversationId,socket.user.id]);
+      if(!peers.rowCount)return;
+      for(const peer of peers.rows)io.to('user:'+peer.user_id).emit(event,{...payload,from:{id:socket.user.id,displayName:socket.user.display_name}});
     });
   }
   socket.on('typing:set',async({conversationId,typing}={})=>{
