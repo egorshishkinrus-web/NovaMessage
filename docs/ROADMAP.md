@@ -1,47 +1,24 @@
-# NovaMessage — implementation roadmap
+# NovaMessage — roadmap (no cryptocurrency)
 
-## Milestone 0 — UI prototype
-- [x] Vite web shell and responsive messenger interface
-- [x] Chat list and local message composition
-- [x] Project documentation
-- [ ] Accessibility and browser QA
+## Implemented foundation
+- [x] Responsive web client
+- [x] Username/password registration and login
+- [x] Password hashing and signed sessions
+- [x] PostgreSQL schema and local Docker database
+- [x] User discovery and direct conversations
+- [x] Persistent message history
+- [x] Real-time message delivery through Socket.IO
 
-## Milestone 1 — Accounts and messaging
-- [ ] Backend API (Node.js + TypeScript)
-- [ ] PostgreSQL schema: users, devices, conversations, members, messages, attachments
-- [ ] Google OAuth and Apple Sign-In with server-side token verification
-- [ ] WebSocket delivery, typing indicators, read receipts, presence
-- [ ] Rate limits, abuse reporting, blocking, account deletion
-- [ ] Object storage with signed uploads and malware scanning
+## Next milestones
+1. Add automated API integration tests and deployment configuration.
+2. Add Google OAuth and Sign in with Apple (requires provider app registrations and secrets).
+3. Add message delivery/read states, typing/presence, blocking and reporting.
+4. Add secure file uploads, voice notes and short video messages.
+5. Add WebRTC audio/video calling with TURN infrastructure.
+6. Build native Android/iOS clients for reliable push and lock-screen incoming calls.
+7. Package Windows desktop app and Android APK/AAB.
+8. Add group chats, admin/moderation tools, backups, monitoring and security review.
+9. Deploy production service and connect a domain owned by the project owner.
 
-## Milestone 2 — Voice, video and mobile notifications
-- [ ] WebRTC signaling and TURN infrastructure
-- [ ] One-to-one audio/video calls
-- [ ] Group calls and screen sharing
-- [ ] Android native incoming-call UI via FCM + ConnectionService/CallStyle
-- [ ] iOS incoming-call UI via PushKit + CallKit
-- [ ] Call history, ringtone settings, permissions and privacy controls
-- [ ] Voice notes and short video messages
-
-## Milestone 3 — Native clients
-- [ ] Android app and signed APK/AAB
-- [ ] Windows desktop app (Tauri) and signed installer/EXE
-- [ ] Push notification integration and deep links
-- [ ] Release signing, crash reporting and update channels
-
-## Milestone 4 — TON and NovaCoin
-- [ ] Decide token utility, supply, decimals, distribution and governance
-- [ ] Threat model and independent smart-contract audit
-- [ ] Jetton contract on TON testnet first
-- [ ] TON Connect wallet connection
-- [ ] Admin issuance with role-based access, multisig and audit log
-- [ ] Mainnet only after legal, security and operational review
-
-## Milestone 5 — Production
-- [ ] Production hosting, database backups and observability
-- [ ] Domain registration by project owner and HTTPS/DNS setup
-- [ ] Privacy policy, terms, retention and moderation processes
-- [ ] Load, security and recovery testing
-
-## Release gates
-No milestone is considered production-ready until tests pass, secrets are stored outside Git, and the feature is verified on real devices. A web page cannot guarantee full-screen incoming calls while a phone is locked; that requires native platform integrations and platform permissions.
+## Important limitations
+The current release is a real account + direct-message backend foundation, not a complete Telegram replacement. It is not end-to-end encrypted. Voice/video calling, file attachments, OAuth, native apps and push notifications are not yet implemented. Full-screen incoming calls while a phone is locked require native platform integrations and cannot be guaranteed by a website alone.
