@@ -38,6 +38,7 @@ class NovaMessagingService : FirebaseMessagingService() {
         val declineIntent = Intent(this, CallActionReceiver::class.java).apply {
             action = "app.novamessage.CALL_DECLINE"
             putExtra("callId", callId)
+            putExtra("conversationId", message.data["conversationId"])
         }
         val callActivityIntent = Intent(this, CallActivity::class.java).apply {
             putExtra("callId", callId)
