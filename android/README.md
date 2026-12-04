@@ -12,6 +12,6 @@ This is an Android WebView client and native incoming-call bridge, not a release
 2. Download its `google-services.json` into `android/app/` (never commit production Firebase credentials).
 3. Configure the server secret `FIREBASE_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. The API sends high-priority data messages to tokens registered at `POST /api/devices/push-token` with `{token, platform: 'android'}`. The native login flow must register/refresh the FCM token after the user authenticates. The server sends data messages with `type=incoming_call`, `callId`, `callerName`, `callType` and conversation metadata.
 4. Request notification permission on Android 13+ and guide the user to allow full-screen notifications where required.
-5. Connect CallActivity to the authenticated native WebRTC client and backend call lifecycle. The current activity is a notification/UX bridge only; it does not yet carry media itself.
+5. The native WebView loads the HTTPS client and grants browser camera/microphone permissions only for the configured trusted host. On answer, it opens the app; the web client retrieves the persisted ringing offer and completes the WebRTC handshake. Media currently runs in WebView rather than a native Telecom ConnectionService.
 
 Android may suppress full-screen intents based on user settings, app eligibility, device vendor policy and OS version. Test on real devices. A browser tab cannot replace this native integration.
