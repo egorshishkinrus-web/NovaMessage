@@ -22,10 +22,13 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/novamessage
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CORS_ORIGIN: ${APP_URL:-http://localhost:3000}
+    volumes:
+      - nova_uploads:/app/uploads
     ports:
       - "3000:3000"
     depends_on:
       db:
         condition: service_healthy
 volumes:
+  nova_uploads:
   nova_pgdata:
