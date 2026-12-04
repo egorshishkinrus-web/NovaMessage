@@ -1,5 +1,6 @@
 import './styles.css';
 import { io } from 'socket.io-client';
+if(import.meta.env.PROD && 'serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register(import.meta.env.BASE_URL+'sw.js').catch(()=>{}));
 
 const API = import.meta.env.VITE_API_URL || '';
 const TOKEN_KEY = 'nova_access_token';
