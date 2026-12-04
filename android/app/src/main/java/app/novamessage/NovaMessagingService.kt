@@ -38,12 +38,15 @@ class NovaMessagingService : FirebaseMessagingService() {
             action = "app.novamessage.CALL_DECLINE"
             putExtra("callId", callId)
         }
+        val callActivityIntent = Intent(this, CallActivity::class.java).apply {
+            putExtra("callId", callId)
+            putExtra("callerName", caller)
+            putExtra("callType", callType)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val fullScreen = PendingIntent.getActivity(this, callId.hashCode() + 2, callActivityIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val answer = PendingIntent.getBroadcast(this, callId.hashCode(), answerIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val decline = PendingIntent.getBroadcast(this, callId.hashCode() + 1, declineIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val fullScreen = PendingIntent.getActivity(this, callId.hashCode() + 2, Intent(this, CallActivity::class.java).apply {
-            putExtras(message.data.toBundle())
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.sym_call_incoming)
             .setContentTitle(if (callType == "video") "Incoming video call" else "Incoming audio call")
