@@ -31,7 +31,7 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const googleClient = new OAuth2Client();
 let firebaseMessaging=null;
 if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON){const serviceAccount=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);if(!admin.apps.length)admin.initializeApp({credential:admin.credential.cert(serviceAccount)});firebaseMessaging=admin.messaging();}
-const ICE_SERVERS = [{urls:'stun:stun.l.google.com:19302'},...(process.env.TURN_URLS?process.env.TURN_URLS.split(',').map(url=>({urls:url.trim(),username:process.env.TURN_USERNAME||'',credential:process.env.TURN_CREDENTIAL||''})):[])];
+const TURN_URLS=(process.env.TURN_URLS||'').split(',').map(url=>url.trim()).filter(Boolean);
 if (!process.env.DATABASE_URL || !JWT_SECRET || JWT_SECRET.length < 32) {
   console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.');
   process.exit(1);
@@ -62,7 +62,16 @@ app.get('/api/health', asyncRoute(async(_req,res)=>{
   await pool.query('SELECT 1');
   res.json({ ok:true, service:'NovaMessage API' });
 }));
-app.get('/api/config',(req,res)=>res.json({googleClientId:process.env.GOOGLE_CLIENT_ID||'',appleClientId:process.env.APPLE_CLIENT_ID||'',appleRedirectUri:process.env.APPLE_REDIRECT_URI||'',iceServers:ICE_SERVERS}));
+app.get('/api/config',(req,res)=>res.json({googleClientId:process.env.GOOGLE_CLIENT_ID||'',appleClientId:process.env.APPLE_CLIENT_ID||'',appleRedirectUri:process.env.APPLE_REDIRECT_URI||''}));
+app.get('/api/rtc-config',auth,(req,res)=>{
+  const iceServers=[{urls:'stun:stun.l.google.com:19302'}];
+  if(TURN_URLS.length&&process.env.TURN_SHARED_SECRET){
+    const username=`${Math.floor(Date.now()/1000)+3600}:${req.user.id}`;
+    const credential=crypto.createHmac('sha1',process.env.TURN_SHARED_SECRET).update(username).digest('base64');
+    iceServers.push({urls:TURN_URLS,username,credential});
+  }
+  res.json({iceServers});
+});
 async function providerUser(provider,subject,email,name){
   const found=await pool.query('SELECT id,username,display_name,avatar_url,created_at FROM users WHERE auth_provider=$1 AND provider_subject=$2',[provider,subject]);
   if(found.rows[0])return found.rows[0];
