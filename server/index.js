@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { OAuth2Client } from 'google-auth-library';
 import appleSignin from 'apple-signin-auth';
-import admin from 'firebase-admin';
+import { initializeApp, cert, getApps } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -30,7 +31,7 @@ const upload = multer({storage:multer.diskStorage({destination:(_req,_file,cb)=>
 const JWT_SECRET = process.env.JWT_SECRET;
 const googleClient = new OAuth2Client();
 let firebaseMessaging=null;
-if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON){const serviceAccount=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);if(!admin.apps.length)admin.initializeApp({credential:admin.credential.cert(serviceAccount)});firebaseMessaging=admin.messaging();}
+if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON){const serviceAccount=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);if(!getApps().length)initializeApp({credential:cert(serviceAccount)});firebaseMessaging=getMessaging();}
 const TURN_URLS=(process.env.TURN_URLS||'').split(',').map(url=>url.trim()).filter(Boolean);
 if (!process.env.DATABASE_URL || !JWT_SECRET || JWT_SECRET.length < 32) {
   console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.');
