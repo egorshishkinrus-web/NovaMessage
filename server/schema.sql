@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS attachments_conversation_created_idx ON attachments(conversation_id,created_at DESC);
+ALTER TABLE messages ALTER COLUMN body SET DEFAULT '';
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(16);
