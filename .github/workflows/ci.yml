@@ -10,5 +10,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm run build
       - run: node --check server/index.js
