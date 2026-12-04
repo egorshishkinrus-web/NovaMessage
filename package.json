@@ -26,7 +26,8 @@
     "socket.io-client": "^4.8.1",
     "multer": "^1.4.5-lts.1",
     "google-auth-library": "^9.15.1",
-    "apple-signin-auth": "^1.7.8"
+    "apple-signin-auth": "^1.7.8",
+    "firebase-admin": "^13.0.2"
   },
   "devDependencies": {
     "vite": "^6.0.7",
