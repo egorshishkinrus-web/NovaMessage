@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { OAuth2Client } from 'google-auth-library';
 import appleSignin from 'apple-signin-auth';
+import admin from 'firebase-admin';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -28,6 +29,8 @@ await mkdir(UPLOAD_DIR,{recursive:true});
 const upload = multer({storage:multer.diskStorage({destination:(_req,_file,cb)=>cb(null,UPLOAD_DIR),filename:(_req,file,cb)=>cb(null,crypto.randomUUID()+path.extname(file.originalname).toLowerCase())}),limits:{fileSize:25*1024*1024,files:1},fileFilter:(_req,file,cb)=>{const allowed=/^(image\/(jpeg|png|gif|webp)|audio\/(mpeg|mp4|ogg|webm|wav|x-wav)|video\/(mp4|webm|quicktime)|application\/(pdf|zip|vnd.openxmlformats-officedocument\..+)|text\/plain)$/.test(file.mimetype);cb(allowed?null:new Error('Этот тип файла пока не поддерживается'),allowed);}});
 const JWT_SECRET = process.env.JWT_SECRET;
 const googleClient = new OAuth2Client();
+let firebaseMessaging=null;
+if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON){const serviceAccount=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);if(!admin.apps.length)admin.initializeApp({credential:admin.credential.cert(serviceAccount)});firebaseMessaging=admin.messaging();}
 const ICE_SERVERS = [{urls:'stun:stun.l.google.com:19302'},...(process.env.TURN_URLS?process.env.TURN_URLS.split(',').map(url=>({urls:url.trim(),username:process.env.TURN_USERNAME||'',credential:process.env.TURN_CREDENTIAL||''})):[])];
 if (!process.env.DATABASE_URL || !JWT_SECRET || JWT_SECRET.length < 32) {
   console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.');
@@ -107,6 +110,17 @@ app.post('/api/auth/login', asyncRoute(async(req,res)=>{
   const user = rows[0];
   if (!user || !user.password_hash || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:'Неверный никнейм или пароль'});
   res.json({ token:sign(user), user:publicUser(user) });
+}));
+app.post('/api/devices/push-token',auth,asyncRoute(async(req,res)=>{
+  const token=String(req.body.token||'').trim();
+  const platform=String(req.body.platform||'');
+  if(token.length<20||token.length>4096||!['android','ios','web'].includes(platform))return res.status(400).json({error:'Некорректный push token или платформа'});
+  await pool.query('INSERT INTO device_tokens(user_id,token,platform) VALUES($1,$2,$3) ON CONFLICT(token) DO UPDATE SET user_id=EXCLUDED.user_id,platform=EXCLUDED.platform,updated_at=NOW()',[req.user.id,token,platform]);
+  res.status(204).end();
+}));
+app.delete('/api/devices/push-token',auth,asyncRoute(async(req,res)=>{
+  await pool.query('DELETE FROM device_tokens WHERE user_id=$1 AND token=$2',[req.user.id,String(req.body.token||'')]);
+  res.status(204).end();
 }));
 app.get('/api/me',auth,(req,res)=>res.json({user:publicUser(req.user)}));
 app.get('/api/users',auth,asyncRoute(async(req,res)=>{
@@ -225,6 +239,14 @@ io.on('connection',socket=>{
     const peers=await pool.query('SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id<>$2',[conversationId,socket.user.id]);
     if(!peers.rowCount)return socket.emit('call:error',{error:'В чате нет собеседника'});
     socket.data.activeCall=conversationId;
+    if(firebaseMessaging){
+      const tokens=await pool.query('SELECT user_id,token FROM device_tokens WHERE user_id=ANY($1::uuid[])', [peers.rows.map(p=>p.user_id)]);
+      const callId=crypto.randomUUID();
+      for(const peer of peers.rows){
+        const peerTokens=tokens.rows.filter(t=>t.user_id===peer.user_id).map(t=>t.token);
+        if(peerTokens.length)firebaseMessaging.sendEachForMulticast({tokens:peerTokens,data:{type:'incoming_call',callId,conversationId,callType,callerName:socket.user.display_name},android:{priority:'high',ttl:45000}}).catch(err=>console.error('FCM call notification failed',err));
+      }
+    }
     for(const peer of peers.rows)io.to('user:'+peer.user_id).emit('call:incoming',{conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
   });
   for(const event of ['call:offer','call:answer','call:ice','call:end','call:reject']){
