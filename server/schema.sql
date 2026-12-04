@@ -48,3 +48,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(16);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subject TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS users_provider_identity_idx ON users(auth_provider,provider_subject) WHERE provider_subject IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS device_tokens (
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ token TEXT NOT NULL UNIQUE,
+ platform VARCHAR(12) NOT NULL CHECK(platform IN ('android','ios','web')),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY(user_id,token)
+);
+CREATE INDEX IF NOT EXISTS device_tokens_user_idx ON device_tokens(user_id);
