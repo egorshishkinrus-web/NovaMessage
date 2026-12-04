@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "NOVA_URL", "\\\"$novaUrl\\\"")
+        buildConfigField("String", "NOVA_URL", "\"$novaUrl\"")
     }
 }
 dependencies {
