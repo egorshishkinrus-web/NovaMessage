@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "concurrently \"npm:dev:server\" \"vite --host 0.0.0.0\"",
     "dev:server": "node --watch server/index.js",
     "start": "node server/index.js",
     "build": "vite build",
@@ -21,7 +21,8 @@
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1",
     "socket.io": "^4.8.1",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.1",
+    "multer": "^1.4.5-lts.1"
   },
   "devDependencies": {
     "vite": "^6.0.7",
