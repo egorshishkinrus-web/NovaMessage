@@ -94,8 +94,9 @@ app.post('/api/auth/google',asyncRoute(async(req,res)=>{
 app.post('/api/auth/apple',asyncRoute(async(req,res)=>{
   if(!process.env.APPLE_CLIENT_ID)return res.status(503).json({error:'Apple Sign-In пока не настроен на сервере'});
   const identityToken=String(req.body.identityToken||'');
-  if(!identityToken)return res.status(400).json({error:'Нет Apple identity token'});
-  const p=await appleSignin.verifyIdToken(identityToken,{audience:process.env.APPLE_CLIENT_ID,ignoreExpiration:false});
+  const nonce=String(req.body.nonce||'');
+  if(!identityToken||!nonce)return res.status(400).json({error:'Нет Apple identity token или nonce'});
+  const p=await appleSignin.verifyIdToken(identityToken,{audience:process.env.APPLE_CLIENT_ID,nonce,ignoreExpiration:false});
   if(!p?.sub)return res.status(401).json({error:'Недействительный Apple identity token'});
   const user=await providerUser('apple',p.sub,p.email,req.body.name||p.email?.split('@')[0]);
   res.json({token:sign(user),user:publicUser(user)});
@@ -139,7 +140,7 @@ app.get('/api/calls/incoming',auth,asyncRoute(async(req,res)=>{
 app.post('/api/devices/push-token',auth,asyncRoute(async(req,res)=>{
   const token=String(req.body.token||'').trim();
   const platform=String(req.body.platform||'');
-  if(token.length<20||token.length>4096||!['android','ios','web'].includes(platform))return res.status(400).json({error:'Некорректный push token или платформа'});
+  if(token.length<20||token.length>4096||platform!=='android')return res.status(400).json({error:'Некорректный push token или платформа'});
   await pool.query('INSERT INTO device_tokens(user_id,token,platform) VALUES($1,$2,$3) ON CONFLICT(token) DO UPDATE SET user_id=EXCLUDED.user_id,platform=EXCLUDED.platform,updated_at=NOW()',[req.user.id,token,platform]);
   res.status(204).end();
 }));
