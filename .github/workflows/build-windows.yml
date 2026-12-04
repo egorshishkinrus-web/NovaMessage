@@ -1,0 +1,30 @@
+name: Build NovaMessage Windows EXE
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate server URL
+        env:
+          NOVAMESSAGE_URL: ${{ secrets.NOVAMESSAGE_URL }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:NOVAMESSAGE_URL)) {
+            throw "Set NOVAMESSAGE_URL repository secret to the deployed HTTPS application URL."
+          }
+          $config = @{ serverUrl = $env:NOVAMESSAGE_URL } | ConvertTo-Json
+          Set-Content -Path electron/server-config.json -Value $config
+      - run: npm install
+      - run: npm run desktop:dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NovaMessage-Windows-Installer
+          path: release/*.exe
+          if-no-files-found: error
