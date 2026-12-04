@@ -48,7 +48,7 @@ class MainActivity : Activity() {
                             else -> null
                         }
                     }.distinct().filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }
-                    if (needed.isEmpty()) request.grant(request.resources.toTypedArray())
+                    if (needed.isEmpty()) request.grant(request.resources)
                     else {
                         pendingWebPermission = request
                         ActivityCompat.requestPermissions(this@MainActivity, needed.toTypedArray(), requestCode)
