@@ -111,6 +111,13 @@ app.post('/api/auth/login', asyncRoute(async(req,res)=>{
   if (!user || !user.password_hash || !(await bcrypt.compare(password,user.password_hash))) return res.status(401).json({error:'Неверный никнейм или пароль'});
   res.json({ token:sign(user), user:publicUser(user) });
 }));
+app.post('/api/calls/:id/reject',auth,asyncRoute(async(req,res)=>{
+  const {rows}=await pool.query(`SELECT c.id,c.conversation_id,c.caller_id FROM calls c JOIN conversation_members cm ON cm.conversation_id=c.conversation_id AND cm.user_id=$2 WHERE c.id=$1 AND c.status='ringing' AND c.caller_id<>$2`,[req.params.id,req.user.id]);
+  if(!rows[0])return res.status(404).json({error:'Входящий звонок не найден'});
+  await pool.query("UPDATE calls SET status='rejected' WHERE id=$1",[req.params.id]);
+  io.to('user:'+rows[0].caller_id).emit('call:reject',{callId:rows[0].id,conversationId:rows[0].conversation_id,from:{id:req.user.id,displayName:req.user.display_name}});
+  res.status(204).end();
+}));
 app.get('/api/calls/incoming',auth,asyncRoute(async(req,res)=>{
   const {rows}=await pool.query(`SELECT c.id,c.conversation_id,c.call_type,c.offer,c.created_at,u.id AS caller_id,u.display_name AS caller_name
     FROM calls c JOIN conversation_members cm ON cm.conversation_id=c.conversation_id AND cm.user_id=$1
