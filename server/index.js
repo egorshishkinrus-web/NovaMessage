@@ -263,6 +263,7 @@ io.on('connection',socket=>{
     } catch(e){ console.error('message:send',e); socket.emit('message:error',{clientId,error:'Не удалось отправить сообщение'}); }
   });
   socket.on('call:start',async({conversationId,callType,offer,callId}={})=>{
+    try {
     if(!conversationId||!['audio','video'].includes(callType)||offer?.type!=='offer'||typeof offer?.sdp!=='string'||offer.sdp.length>30000)return socket.emit('call:error',{error:'Некорректное предложение звонка'});
     const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
     if(!rowCount)return;
@@ -279,9 +280,11 @@ io.on('connection',socket=>{
       }
     }
     for(const peer of peers.rows)io.to('user:'+peer.user_id).emit('call:incoming',{callId:id,conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
+    } catch(e){console.error('call:start',e);socket.emit('call:error',{error:'Не удалось начать звонок'});}
   });
   for(const event of ['call:offer','call:answer','call:ice','call:end','call:reject']){
     socket.on(event,async(payload={})=>{
+      try {
       const conversationId=payload.conversationId;
       if(!conversationId)return;
       const membership=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
@@ -292,6 +295,7 @@ io.on('connection',socket=>{
       if(payload.callId&&event==='call:reject')await pool.query("UPDATE calls SET status='rejected' WHERE id=$1 AND conversation_id=$2 AND caller_id<>$3 AND status='ringing'",[payload.callId,conversationId,socket.user.id]);
       if(payload.callId&&event==='call:end')await pool.query("UPDATE calls SET status='ended' WHERE id=$1 AND conversation_id=$2 AND status IN ('ringing','accepted')",[payload.callId,conversationId]);
       for(const peer of peers.rows)io.to('user:'+peer.user_id).emit(event,{...payload,from:{id:socket.user.id,displayName:socket.user.display_name}});
+      } catch(e){console.error(event,e);}
     });
   }
   socket.on('typing:set',async({conversationId,typing}={})=>{
