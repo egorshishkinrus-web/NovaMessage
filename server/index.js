@@ -253,7 +253,7 @@ io.on('connection',socket=>{
       const tokens=await pool.query('SELECT user_id,token FROM device_tokens WHERE user_id=ANY($1::uuid[])', [peers.rows.map(p=>p.user_id)]);
       for(const peer of peers.rows){
         const peerTokens=tokens.rows.filter(t=>t.user_id===peer.user_id).map(t=>t.token);
-        if(peerTokens.length)firebaseMessaging.sendEachForMulticast({tokens:peerTokens,data:{type:'incoming_call',callId,conversationId,callType,callerName:socket.user.display_name},android:{priority:'high',ttl:45000}}).catch(err=>console.error('FCM call notification failed',err));
+        if(peerTokens.length)firebaseMessaging.sendEachForMulticast({tokens:peerTokens,data:{type:'incoming_call',callId:id,conversationId,callType,callerName:socket.user.display_name},android:{priority:'high',ttl:45000}}).catch(err=>console.error('FCM call notification failed',err));
       }
     }
     for(const peer of peers.rows)io.to('user:'+peer.user_id).emit('call:incoming',{callId:id,conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
