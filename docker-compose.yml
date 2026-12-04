@@ -21,7 +21,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://postgres:postgres@db:5432/novamessage
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      CORS_ORIGIN: ${CORS_ORIGIN:-${APP_URL:-http://localhost:3000}}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
       APPLE_REDIRECT_URI: ${APPLE_REDIRECT_URI:-}
@@ -46,6 +46,7 @@ services:
       - --lt-cred-mech
       - --user=${TURN_USERNAME:?Set TURN_USERNAME in .env}:${TURN_CREDENTIAL:?Set TURN_CREDENTIAL in .env}
       - --realm=${TURN_REALM:-novamessage}
+      - --external-ip=${TURN_PUBLIC_IP:?Set TURN_PUBLIC_IP in .env}
       - --listening-port=3478
       - --min-port=49160
       - --max-port=49200
