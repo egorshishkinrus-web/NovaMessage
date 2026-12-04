@@ -3,7 +3,9 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
+import crypto from 'node:crypto';
+import multer from 'multer';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -19,6 +21,9 @@ const allowedOrigins = (process.env.CORS_ORIGIN || process.env.APP_URL || 'http:
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined });
 const io = new SocketServer(httpServer, { cors: { origin: allowedOrigins, credentials: true } });
 const PORT = Number(process.env.PORT || 3000);
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || './uploads');
+await mkdir(UPLOAD_DIR,{recursive:true});
+const upload = multer({storage:multer.diskStorage({destination:(_req,_file,cb)=>cb(null,UPLOAD_DIR),filename:(_req,file,cb)=>cb(null,crypto.randomUUID()+path.extname(file.originalname).toLowerCase())}),limits:{fileSize:25*1024*1024,files:1},fileFilter:(_req,file,cb)=>{const allowed=/^(image\/(jpeg|png|gif|webp)|audio\/(mpeg|mp4|ogg|webm|wav|x-wav)|video\/(mp4|webm|quicktime)|application\/(pdf|zip|vnd.openxmlformats-officedocument\..+)|text\/plain)$/.test(file.mimetype);cb(allowed?null:new Error('Этот тип файла пока не поддерживается'),allowed);}});
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!process.env.DATABASE_URL || !JWT_SECRET || JWT_SECRET.length < 32) {
   console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.');
@@ -112,18 +117,35 @@ app.post('/api/conversations/direct',auth,asyncRoute(async(req,res)=>{
     res.status(201).json({conversationId});
   } catch(e){await client.query('ROLLBACK');throw e} finally{client.release()}
 }));
+app.post('/api/conversations/:id/files',auth,(req,res,next)=>upload.single('file')(req,res,err=>{if(err)return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'Максимальный размер файла — 25 МБ':err.message});next()}),asyncRoute(async(req,res)=>{
+  const conversationId=req.params.id;
+  const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,req.user.id]);
+  if(!rowCount)return res.status(404).json({error:'Чат не найден'});
+  if(!req.file)return res.status(400).json({error:'Файл не получен'});
+  const originalName=path.basename(req.file.originalname).slice(0,180);
+  const {rows}=await pool.query('INSERT INTO attachments(conversation_id,sender_id,storage_name,original_name,mime_type,size_bytes) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,original_name,mime_type,size_bytes,created_at',[conversationId,req.user.id,req.file.filename,originalName,req.file.mimetype,req.file.size]);
+  res.status(201).json({attachment:rows[0]});
+}));
+app.get('/api/files/:id',auth,asyncRoute(async(req,res)=>{
+  const {rows}=await pool.query('SELECT a.* FROM attachments a JOIN conversation_members cm ON cm.conversation_id=a.conversation_id WHERE a.id=$1 AND cm.user_id=$2',[req.params.id,req.user.id]);
+  if(!rows[0])return res.status(404).json({error:'Файл не найден'});
+  res.setHeader('Content-Type',rows[0].mime_type);
+  res.setHeader('Content-Disposition',`inline; filename*=UTF-8''${encodeURIComponent(rows[0].original_name)}`);
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.sendFile(path.join(UPLOAD_DIR,rows[0].storage_name));
+}));
 app.get('/api/conversations/:id/messages',auth,asyncRoute(async(req,res)=>{
   const id=req.params.id;
   const member=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[id,req.user.id]);
   if(!member.rowCount) return res.status(404).json({error:'Чат не найден'});
   const before=req.query.before?new Date(req.query.before):null;
   const params=before?[id,before]:[id];
-  const { rows }=await pool.query(`SELECT m.id,m.conversation_id,m.sender_id,m.body,m.created_at,u.username,u.display_name
+  const { rows }=await pool.query(`SELECT m.id,m.conversation_id,m.sender_id,m.body,m.created_at,m.attachment_id,u.username,u.display_name
     FROM messages m JOIN users u ON u.id=m.sender_id
     WHERE m.conversation_id=$1 ${before?'AND m.created_at < $2':''}
     ORDER BY m.created_at DESC LIMIT 50`,params);
   await pool.query('UPDATE messages SET read_at=NOW() WHERE conversation_id=$1 AND sender_id<>$2 AND read_at IS NULL',[id,req.user.id]);
-  res.json({messages:rows.reverse().map(m=>({id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,createdAt:m.created_at,sender:{username:m.username,displayName:m.display_name}}))});
+  res.json({messages:rows.reverse().map(m=>({id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,attachmentId:m.attachment_id,createdAt:m.created_at,sender:{username:m.username,displayName:m.display_name}}))});
 }));
 
 io.use(async(socket,next)=>{
@@ -144,19 +166,20 @@ io.on('connection',socket=>{
     socket.data.currentConversation=conversationId;
     socket.join(`conversation:${conversationId}`);
   });
-  socket.on('message:send',async({conversationId,body,clientId}={})=>{
+  socket.on('message:send',async({conversationId,body,attachmentId,clientId}={})=>{
     try {
       const text=String(body||'').trim();
-      if(!conversationId||!text||text.length>4000) return socket.emit('message:error',{clientId,error:'Сообщение пустое или слишком длинное'});
+      if(!conversationId||(!text&&!attachmentId)||text.length>4000) return socket.emit('message:error',{clientId,error:'Сообщение пустое или слишком длинное'});
       const now=Date.now();
       socket.data.messageTimes=(socket.data.messageTimes||[]).filter(t=>now-t<10000);
       if(socket.data.messageTimes.length>=30) return socket.emit('message:error',{clientId,error:'Слишком часто. Подожди немного.'});
       socket.data.messageTimes.push(now);
       const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
       if(!rowCount) return socket.emit('message:error',{clientId,error:'Нет доступа к этому чату'});
-      const {rows}=await pool.query('INSERT INTO messages(conversation_id,sender_id,body) VALUES($1,$2,$3) RETURNING id,conversation_id,sender_id,body,created_at',[conversationId,socket.user.id,text]);
+      if(attachmentId){const a=await pool.query('SELECT id FROM attachments WHERE id=$1 AND conversation_id=$2 AND sender_id=$3',[attachmentId,conversationId,socket.user.id]);if(!a.rowCount)return socket.emit('message:error',{clientId,error:'Файл не найден'});}
+      const {rows}=await pool.query('INSERT INTO messages(conversation_id,sender_id,body,attachment_id) VALUES($1,$2,$3,$4) RETURNING id,conversation_id,sender_id,body,attachment_id,created_at',[conversationId,socket.user.id,text,attachmentId||null]);
       const m=rows[0];
-      const message={id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,createdAt:m.created_at,sender:{username:socket.user.username,displayName:socket.user.display_name},clientId};
+      const message={id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,attachmentId:m.attachment_id,createdAt:m.created_at,sender:{username:socket.user.username,displayName:socket.user.display_name},clientId};
       io.to(`conversation:${conversationId}`).emit('message:new',message);
     } catch(e){ console.error('message:send',e); socket.emit('message:error',{clientId,error:'Не удалось отправить сообщение'}); }
   });
