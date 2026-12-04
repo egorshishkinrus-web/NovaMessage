@@ -12,6 +12,7 @@ A real-time messaging application foundation. No cryptocurrency, token or wallet
 - Authenticated photo/file uploads (25 MB limit) and browser voice-note recording
 - WebRTC 1:1 audio/video calling with Socket.IO signaling (TURN relay recommended)
 - Google Identity Services and Sign in with Apple integration points (provider IDs required)
+- FCM push-token registry and incoming-call push dispatch when Firebase Admin is configured
 - Responsive web client, installable PWA shell and Docker-based local deployment
 - Electron Windows desktop wrapper and manual GitHub Pages publishing workflow
 
@@ -52,7 +53,7 @@ Open http://localhost:5173. The Vite development server proxies API and Socket.I
 - Register a domain and configure DNS/TLS with the hosting provider.
 
 ## Not implemented yet
-Native Android/iOS lock-screen call UI, push notifications, TURN relay service configuration, end-to-end encryption, admin/moderation tools, APK/EXE packaging and production deployment. Google and Apple sign-in require provider app registrations and the matching environment variables. WebRTC calling requires HTTPS and is not guaranteed to connect across all networks without a configured TURN server.
+Complete native Android/iOS messenger clients and media call integration, push-token onboarding in the native client, TURN relay service configuration, end-to-end encryption, admin/moderation tools, signed APK/EXE artifacts and production deployment. Google and Apple sign-in require provider app registrations and the matching environment variables. WebRTC calling requires HTTPS and is not guaranteed to connect across all networks without a configured TURN server.
 
 ## Security
 Passwords are stored as bcrypt hashes. Access tokens are signed server-side. Message contents are stored on the server; this initial release is **not end-to-end encrypted**. Use HTTPS in production and never commit real credentials.
