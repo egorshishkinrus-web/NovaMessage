@@ -139,12 +139,19 @@ io.on('connection',socket=>{
   socket.on('conversation:join',async({conversationId}={})=>{
     if(!conversationId) return;
     const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
-    if(rowCount) socket.join(`conversation:${conversationId}`);
+    if(!rowCount) return;
+    if(socket.data.currentConversation) socket.leave(`conversation:${socket.data.currentConversation}`);
+    socket.data.currentConversation=conversationId;
+    socket.join(`conversation:${conversationId}`);
   });
   socket.on('message:send',async({conversationId,body,clientId}={})=>{
     try {
       const text=String(body||'').trim();
       if(!conversationId||!text||text.length>4000) return socket.emit('message:error',{clientId,error:'Сообщение пустое или слишком длинное'});
+      const now=Date.now();
+      socket.data.messageTimes=(socket.data.messageTimes||[]).filter(t=>now-t<10000);
+      if(socket.data.messageTimes.length>=30) return socket.emit('message:error',{clientId,error:'Слишком часто. Подожди немного.'});
+      socket.data.messageTimes.push(now);
       const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
       if(!rowCount) return socket.emit('message:error',{clientId,error:'Нет доступа к этому чату'});
       const {rows}=await pool.query('INSERT INTO messages(conversation_id,sender_id,body) VALUES($1,$2,$3) RETURNING id,conversation_id,sender_id,body,created_at',[conversationId,socket.user.id,text]);
