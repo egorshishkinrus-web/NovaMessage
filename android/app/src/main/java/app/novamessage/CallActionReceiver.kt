@@ -13,7 +13,7 @@ class CallActionReceiver : BroadcastReceiver() {
             PushTokenRegistrar.rejectCall(context, intent.getStringExtra("conversationId"), callId)
         }
         if (intent.action == "app.novamessage.CALL_ANSWER") {
-            val activity = Intent(context, CallActivity::class.java).apply {
+            val activity = Intent(context, MainActivity::class.java).apply {
                 putExtras(intent)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
