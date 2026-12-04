@@ -1,6 +1,6 @@
 # Android incoming-call integration
 
-This is an Android WebView client and native incoming-call bridge, not a release-ready APK. It loads the production web client URL configured with the Gradle property `NOVAMESSAGE_URL` (defaults to a placeholder domain).
+This is an Android WebView client and native incoming-call bridge, not a release-ready APK. It loads the production web client URL configured with the Gradle property `NOVAMESSAGE_WEB_URL` and `NOVAMESSAGE_API_URL` (defaults to a placeholder domain).
 
 - Uses Firebase Cloud Messaging for incoming-call data messages.
 - Uses Android's CallStyle notification on API 31+ and a full-screen notification intent.
