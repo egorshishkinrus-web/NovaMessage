@@ -38,7 +38,7 @@ The app advertises a public STUN server by default. STUN alone does not guarante
 - `TURN_USERNAME`
 - `TURN_CREDENTIAL`
 
-Keep TURN credentials server-side. For production, use short-lived TURN credentials rather than a static long-lived password. The repository includes an optional Coturn service in Docker Compose; configure `TURN_USERNAME`, `TURN_CREDENTIAL`, `TURN_PUBLIC_IP`, and `TURN_URLS`, then start it with `docker compose --profile turn up -d turn`. Open UDP/TCP 3478 and the UDP relay range 49160–49200 on the server firewall.
+The API derives time-limited TURN usernames and HMAC credentials from `TURN_SHARED_SECRET`; the shared secret stays on the server. TURN credentials are valid for one hour. The repository includes an optional Coturn service in Docker Compose; configure `TURN_SHARED_SECRET`, `TURN_PUBLIC_IP`, and `TURN_URLS`, then start it with `docker compose --profile turn up -d turn`. Open UDP/TCP 3478 and the UDP relay range 49160–49200 on the server firewall.
 
 ## GitHub Pages
 
