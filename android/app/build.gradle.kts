@@ -7,14 +7,16 @@ android {
     namespace = "app.novamessage"
     compileSdk = 35
     buildFeatures { buildConfig = true }
-    val novaUrl = (project.findProperty("NOVAMESSAGE_URL") as String?) ?: "https://your-novamessage-domain.example"
+    val novaWebUrl = (project.findProperty("NOVAMESSAGE_WEB_URL") as String?) ?: "https://your-novamessage-domain.example"
+    val novaApiUrl = (project.findProperty("NOVAMESSAGE_API_URL") as String?) ?: "https://your-api-domain.example"
     defaultConfig {
         applicationId = "app.novamessage"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "NOVA_URL", "\"$novaUrl\"")
+        buildConfigField("String", "NOVA_WEB_URL", "\"$novaWebUrl\"")
+        buildConfigField("String", "NOVA_API_URL", "\"$novaApiUrl\"")
     }
 }
 dependencies {
