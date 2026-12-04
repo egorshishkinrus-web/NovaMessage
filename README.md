@@ -39,7 +39,6 @@ The PostgreSQL data is persisted in the `nova_pgdata` Docker volume. The server 
 Start PostgreSQL separately, then run:
 ```bash
 npm install
-npm run dev:server
 npm run dev
 ```
 Open http://localhost:5173. The Vite development server proxies API and Socket.IO requests to localhost:3000.
