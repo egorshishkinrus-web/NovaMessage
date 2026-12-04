@@ -1,0 +1,31 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE TABLE IF NOT EXISTS users (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ username VARCHAR(24) NOT NULL UNIQUE,
+ display_name VARCHAR(40) NOT NULL,
+ password_hash TEXT NOT NULL,
+ avatar_url TEXT,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS conversations (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ kind VARCHAR(12) NOT NULL DEFAULT 'direct' CHECK (kind IN ('direct','group')),
+ title VARCHAR(80),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS conversation_members (
+ conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY(conversation_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS conversation_members_user_idx ON conversation_members(user_id);
+CREATE TABLE IF NOT EXISTS messages (
+ id BIGSERIAL PRIMARY KEY,
+ conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body VARCHAR(4000) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ read_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages(conversation_id,created_at DESC);
