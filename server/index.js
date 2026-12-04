@@ -274,7 +274,7 @@ io.on('connection',socket=>{
       const peers=await pool.query('SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id<>$2',[conversationId,socket.user.id]);
       if(!peers.rowCount)return;
       if(payload.callId&&event==='call:answer')await pool.query("UPDATE calls SET status='accepted' WHERE id=$1 AND conversation_id=$2 AND caller_id<>$3 AND status='ringing'",[payload.callId,conversationId,socket.user.id]);
-      if(payload.callId&&event==='call:reject')await pool.query("UPDATE calls SET status='rejected' WHERE id=$1 AND status='ringing'",[payload.callId]);
+      if(payload.callId&&event==='call:reject')await pool.query("UPDATE calls SET status='rejected' WHERE id=$1 AND conversation_id=$2 AND caller_id<>$3 AND status='ringing'",[payload.callId,conversationId,socket.user.id]);
       if(payload.callId&&event==='call:end')await pool.query("UPDATE calls SET status='ended' WHERE id=$1 AND conversation_id=$2 AND status IN ('ringing','accepted')",[payload.callId,conversationId]);
       for(const peer of peers.rows)io.to('user:'+peer.user_id).emit(event,{...payload,from:{id:socket.user.id,displayName:socket.user.display_name}});
     });
