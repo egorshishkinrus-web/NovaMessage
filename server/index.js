@@ -117,10 +117,12 @@ app.post('/api/conversations/direct',auth,asyncRoute(async(req,res)=>{
     res.status(201).json({conversationId});
   } catch(e){await client.query('ROLLBACK');throw e} finally{client.release()}
 }));
-app.post('/api/conversations/:id/files',auth,(req,res,next)=>upload.single('file')(req,res,err=>{if(err)return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'Максимальный размер файла — 25 МБ':err.message});next()}),asyncRoute(async(req,res)=>{
-  const conversationId=req.params.id;
-  const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,req.user.id]);
+app.post('/api/conversations/:id/files',auth,asyncRoute(async(req,res,next)=>{
+  const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[req.params.id,req.user.id]);
   if(!rowCount)return res.status(404).json({error:'Чат не найден'});
+  next();
+}),(req,res,next)=>upload.single('file')(req,res,err=>{if(err)return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'Максимальный размер файла — 25 МБ':err.message});next()}),asyncRoute(async(req,res)=>{
+  const conversationId=req.params.id;
   if(!req.file)return res.status(400).json({error:'Файл не получен'});
   const originalName=path.basename(req.file.originalname).slice(0,180);
   const {rows}=await pool.query('INSERT INTO attachments(conversation_id,sender_id,storage_name,original_name,mime_type,size_bytes) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,original_name,mime_type,size_bytes,created_at',[conversationId,req.user.id,req.file.filename,originalName,req.file.mimetype,req.file.size]);
