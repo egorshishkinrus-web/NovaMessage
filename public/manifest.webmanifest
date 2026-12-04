@@ -2,9 +2,12 @@
   "name": "NovaMessage",
   "short_name": "Nova",
   "description": "Private real-time messaging",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#10121b",
   "theme_color": "#10121b",
-  "icons": []
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
 }
