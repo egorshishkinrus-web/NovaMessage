@@ -31,7 +31,7 @@ class CallActivity : Activity() {
         })
         layout.addView(Button(this).apply {
             text = "Decline"
-            setOnClickListener { finish() }
+            setOnClickListener { PushTokenRegistrar.rejectCall(this@CallActivity, intent.getStringExtra("conversationId"), intent.getStringExtra("callId") ?: ""); finish() }
         })
         setContentView(layout)
     }
