@@ -188,12 +188,12 @@ app.get('/api/conversations/:id/messages',auth,asyncRoute(async(req,res)=>{
   if(!member.rowCount) return res.status(404).json({error:'Чат не найден'});
   const before=req.query.before?new Date(req.query.before):null;
   const params=before?[id,before]:[id];
-  const { rows }=await pool.query(`SELECT m.id,m.conversation_id,m.sender_id,m.body,m.created_at,m.attachment_id,u.username,u.display_name
-    FROM messages m JOIN users u ON u.id=m.sender_id
+  const { rows }=await pool.query(`SELECT m.id,m.conversation_id,m.sender_id,m.body,m.created_at,m.attachment_id,a.mime_type AS attachment_mime,u.username,u.display_name
+    FROM messages m JOIN users u ON u.id=m.sender_id LEFT JOIN attachments a ON a.id=m.attachment_id
     WHERE m.conversation_id=$1 ${before?'AND m.created_at < $2':''}
     ORDER BY m.created_at DESC LIMIT 50`,params);
   await pool.query('UPDATE messages SET read_at=NOW() WHERE conversation_id=$1 AND sender_id<>$2 AND read_at IS NULL',[id,req.user.id]);
-  res.json({messages:rows.reverse().map(m=>({id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,attachmentId:m.attachment_id,createdAt:m.created_at,sender:{username:m.username,displayName:m.display_name}}))});
+  res.json({messages:rows.reverse().map(m=>({id:m.id,conversationId:m.conversation_id,senderId:m.sender_id,body:m.body,attachmentId:m.attachment_id,attachmentMime:m.attachment_mime,createdAt:m.created_at,sender:{username:m.username,displayName:m.display_name}}))});
 }));
 
 io.use(async(socket,next)=>{
