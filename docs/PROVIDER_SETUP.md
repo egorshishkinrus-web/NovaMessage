@@ -35,8 +35,7 @@ Full-screen call presentation is controlled by Android and may be restricted by 
 
 The app advertises a public STUN server by default. STUN alone does not guarantee peer-to-peer connectivity across carrier NATs, corporate networks or restrictive firewalls. Provision a TURN service and set:
 - `TURN_URLS`: comma-separated `turn:` or `turns:` URLs
-- `TURN_USERNAME`
-- `TURN_CREDENTIAL`
+- `TURN_SHARED_SECRET`: long random secret shared only by the API and Coturn
 
 The API derives time-limited TURN usernames and HMAC credentials from `TURN_SHARED_SECRET`; the shared secret stays on the server. TURN credentials are valid for one hour. The repository includes an optional Coturn service in Docker Compose; configure `TURN_SHARED_SECRET`, `TURN_PUBLIC_IP`, and `TURN_URLS`, then start it with `docker compose --profile turn up -d turn`. Open UDP/TCP 3478 and the UDP relay range 49160–49200 on the server firewall.
 
