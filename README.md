@@ -9,6 +9,7 @@ A real-time messaging application foundation. No cryptocurrency, token or wallet
 - Search users by username/display name and create direct chats
 - Persistent message history and basic read receipts
 - Real-time message delivery through Socket.IO
+- Authenticated photo/file uploads (25 MB limit) and browser voice-note recording
 - Responsive web client and Docker-based local deployment
 
 ## Run the application locally
