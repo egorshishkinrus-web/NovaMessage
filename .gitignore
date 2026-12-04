@@ -4,3 +4,10 @@ dist
 .env.*
 !.env.example
 .DS_Store
+release/
+android/.gradle/
+android/.idea/
+android/app/build/
+android/app/google-services.json
+*.jks
+*.keystore
