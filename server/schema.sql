@@ -57,3 +57,16 @@ CREATE TABLE IF NOT EXISTS device_tokens (
  PRIMARY KEY(user_id,token)
 );
 CREATE INDEX IF NOT EXISTS device_tokens_user_idx ON device_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS calls (
+ id UUID PRIMARY KEY,
+ conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ caller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ call_type VARCHAR(8) NOT NULL CHECK(call_type IN ('audio','video')),
+ offer JSONB NOT NULL,
+ status VARCHAR(12) NOT NULL DEFAULT 'ringing' CHECK(status IN ('ringing','accepted','rejected','ended','expired')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '60 seconds'
+);
+CREATE INDEX IF NOT EXISTS calls_conversation_status_idx ON calls(conversation_id,status,expires_at);
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
