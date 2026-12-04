@@ -10,6 +10,8 @@ A real-time messaging application foundation. No cryptocurrency, token or wallet
 - Persistent message history and basic read receipts
 - Real-time message delivery through Socket.IO
 - Authenticated photo/file uploads (25 MB limit) and browser voice-note recording
+- WebRTC 1:1 audio/video calling with Socket.IO signaling (TURN relay recommended)
+- Google Identity Services and Sign in with Apple integration points (provider IDs required)
 - Responsive web client and Docker-based local deployment
 
 ## Run the application locally
@@ -49,7 +51,7 @@ Open http://localhost:5173. The Vite development server proxies API and Socket.I
 - Register a domain and configure DNS/TLS with the hosting provider.
 
 ## Not implemented yet
-Google OAuth, Sign in with Apple, group chats, file uploads, voice notes, video messages, audio/video calling, native Android/iOS lock-screen call UI, push notifications, end-to-end encryption, admin/moderation tools, APK/EXE packaging and custom-domain deployment. These require additional provider credentials, infrastructure, native clients and real-device testing.
+Native Android/iOS lock-screen call UI, push notifications, TURN relay service configuration, end-to-end encryption, admin/moderation tools, APK/EXE packaging and production deployment. Google and Apple sign-in require provider app registrations and the matching environment variables. WebRTC calling requires HTTPS and is not guaranteed to connect across all networks without a configured TURN server.
 
 ## Security
 Passwords are stored as bcrypt hashes. Access tokens are signed server-side. Message contents are stored on the server; this initial release is **not end-to-end encrypted**. Use HTTPS in production and never commit real credentials.
