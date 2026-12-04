@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS users (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
  username VARCHAR(24) NOT NULL UNIQUE,
  display_name VARCHAR(40) NOT NULL,
- password_hash TEXT NOT NULL,
+ password_hash TEXT,
  avatar_url TEXT,
  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS messages (
  id BIGSERIAL PRIMARY KEY,
  conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
  sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- body VARCHAR(4000) NOT NULL,
+ body VARCHAR(4000) NOT NULL DEFAULT '',
  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
  read_at TIMESTAMPTZ
 );
@@ -42,3 +42,8 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS attachments_conversation_created_idx ON attachments(conversation_id,created_at DESC);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(16);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_subject TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_provider_identity_idx ON users(auth_provider,provider_subject) WHERE provider_subject IS NOT NULL;
