@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { readFile, mkdir } from 'node:fs/promises';
 import crypto from 'node:crypto';
 import multer from 'multer';
+import { OAuth2Client } from 'google-auth-library';
+import appleSignin from 'apple-signin-auth';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -25,6 +27,8 @@ const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || './uploads');
 await mkdir(UPLOAD_DIR,{recursive:true});
 const upload = multer({storage:multer.diskStorage({destination:(_req,_file,cb)=>cb(null,UPLOAD_DIR),filename:(_req,file,cb)=>cb(null,crypto.randomUUID()+path.extname(file.originalname).toLowerCase())}),limits:{fileSize:25*1024*1024,files:1},fileFilter:(_req,file,cb)=>{const allowed=/^(image\/(jpeg|png|gif|webp)|audio\/(mpeg|mp4|ogg|webm|wav|x-wav)|video\/(mp4|webm|quicktime)|application\/(pdf|zip|vnd.openxmlformats-officedocument\..+)|text\/plain)$/.test(file.mimetype);cb(allowed?null:new Error('Этот тип файла пока не поддерживается'),allowed);}});
 const JWT_SECRET = process.env.JWT_SECRET;
+const googleClient = new OAuth2Client();
+const ICE_SERVERS = [{urls:'stun:stun.l.google.com:19302'},...(process.env.TURN_URLS?process.env.TURN_URLS.split(',').map(url=>({urls:url.trim(),username:process.env.TURN_USERNAME||'',credential:process.env.TURN_CREDENTIAL||''})):[])];
 if (!process.env.DATABASE_URL || !JWT_SECRET || JWT_SECRET.length < 32) {
   console.error('DATABASE_URL and a JWT_SECRET of at least 32 characters are required.');
   process.exit(1);
@@ -54,6 +58,34 @@ const asyncRoute = fn => (req,res,next)=>Promise.resolve(fn(req,res,next)).catch
 app.get('/api/health', asyncRoute(async(_req,res)=>{
   await pool.query('SELECT 1');
   res.json({ ok:true, service:'NovaMessage API' });
+}));
+app.get('/api/config',(req,res)=>res.json({googleClientId:process.env.GOOGLE_CLIENT_ID||'',appleClientId:process.env.APPLE_CLIENT_ID||'',appleRedirectUri:process.env.APPLE_REDIRECT_URI||'',iceServers:ICE_SERVERS}));
+async function providerUser(provider,subject,email,name){
+  const found=await pool.query('SELECT id,username,display_name,avatar_url,created_at FROM users WHERE auth_provider=$1 AND provider_subject=$2',[provider,subject]);
+  if(found.rows[0])return found.rows[0];
+  const username=(provider==='google'?'g_':'a_')+crypto.randomUUID().replace(/-/g,'').slice(0,16);
+  const displayName=String(name||email?.split('@')[0]||'Nova user').trim().slice(0,40)||'Nova user';
+  const {rows}=await pool.query('INSERT INTO users(username,display_name,password_hash,email,auth_provider,provider_subject) VALUES($1,$2,NULL,$3,$4,$5) RETURNING id,username,display_name,avatar_url,created_at',[username,displayName,email||null,provider,subject]);
+  return rows[0];
+}
+app.post('/api/auth/google',asyncRoute(async(req,res)=>{
+  if(!process.env.GOOGLE_CLIENT_ID)return res.status(503).json({error:'Google Sign-In пока не настроен на сервере'});
+  const credential=String(req.body.credential||'');
+  if(!credential)return res.status(400).json({error:'Нет Google credential'});
+  const ticket=await googleClient.verifyIdToken({idToken:credential,audience:process.env.GOOGLE_CLIENT_ID});
+  const p=ticket.getPayload();
+  if(!p?.sub||!p.email_verified)return res.status(401).json({error:'Google account email is not verified'});
+  const user=await providerUser('google',p.sub,p.email,p.name);
+  res.json({token:sign(user),user:publicUser(user)});
+}));
+app.post('/api/auth/apple',asyncRoute(async(req,res)=>{
+  if(!process.env.APPLE_CLIENT_ID)return res.status(503).json({error:'Apple Sign-In пока не настроен на сервере'});
+  const identityToken=String(req.body.identityToken||'');
+  if(!identityToken)return res.status(400).json({error:'Нет Apple identity token'});
+  const p=await appleSignin.verifyIdToken(identityToken,{audience:process.env.APPLE_CLIENT_ID,ignoreExpiration:false});
+  if(!p?.sub)return res.status(401).json({error:'Недействительный Apple identity token'});
+  const user=await providerUser('apple',p.sub,p.email,req.body.name||p.email?.split('@')[0]);
+  res.json({token:sign(user),user:publicUser(user)});
 }));
 app.post('/api/auth/register', asyncRoute(async(req,res)=>{
   const username = String(req.body.username || '').trim().toLowerCase();
@@ -185,6 +217,24 @@ io.on('connection',socket=>{
       io.to(`conversation:${conversationId}`).emit('message:new',message);
     } catch(e){ console.error('message:send',e); socket.emit('message:error',{clientId,error:'Не удалось отправить сообщение'}); }
   });
+  socket.on('call:start',async({conversationId,callType,offer}={})=>{
+    if(!conversationId||!['audio','video'].includes(callType))return;
+    const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
+    if(!rowCount)return;
+    const peers=await pool.query('SELECT user_id FROM conversation_members WHERE conversation_id=$1 AND user_id<>$2',[conversationId,socket.user.id]);
+    if(!peers.rowCount)return socket.emit('call:error',{error:'В чате нет собеседника'});
+    socket.data.activeCall=conversationId;
+    socket.to(`conversation:${conversationId}`).emit('call:incoming',{conversationId,callType,from:{id:socket.user.id,displayName:socket.user.display_name},offer});
+  });
+  for(const event of ['call:offer','call:answer','call:ice','call:end','call:reject']){
+    socket.on(event,async(payload={})=>{
+      const conversationId=payload.conversationId;
+      if(!conversationId)return;
+      const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
+      if(!rowCount)return;
+      socket.to(`conversation:${conversationId}`).emit(event,{...payload,from:{id:socket.user.id,displayName:socket.user.display_name}});
+    });
+  }
   socket.on('typing:set',async({conversationId,typing}={})=>{
     if(!conversationId)return;
     const {rowCount}=await pool.query('SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2',[conversationId,socket.user.id]);
