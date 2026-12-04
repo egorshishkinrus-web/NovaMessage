@@ -1,0 +1,17 @@
+# Android incoming-call integration
+
+This is an Android native integration scaffold, not a release-ready APK.
+
+- Uses Firebase Cloud Messaging for incoming-call data messages.
+- Uses Android's CallStyle notification on API 31+ and a full-screen notification intent.
+- The full-screen activity is configured to appear over the lock screen where Android policy and user settings permit it.
+
+## Required before testing on a device
+
+1. Create a Firebase Android app with application ID `app.novamessage`.
+2. Download its `google-services.json` into `android/app/` (never commit production Firebase credentials).
+3. Configure FCM HTTP v1 sending on the backend; send high-priority data messages with `type=incoming_call`, `callId`, `callerName`, `callType` and conversation metadata.
+4. Request notification permission on Android 13+ and guide the user to allow full-screen notifications where required.
+5. Connect CallActivity to the authenticated native WebRTC client and backend call lifecycle. The current activity is a notification/UX bridge only; it does not yet carry media itself.
+
+Android may suppress full-screen intents based on user settings, app eligibility, device vendor policy and OS version. Test on real devices. A browser tab cannot replace this native integration.
