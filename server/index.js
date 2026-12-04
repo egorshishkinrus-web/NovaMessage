@@ -93,10 +93,14 @@ app.post('/api/auth/google',asyncRoute(async(req,res)=>{
 }));
 app.post('/api/auth/apple',asyncRoute(async(req,res)=>{
   if(!process.env.APPLE_CLIENT_ID)return res.status(503).json({error:'Apple Sign-In пока не настроен на сервере'});
-  const identityToken=String(req.body.identityToken||'');
+  const authorizationCode=String(req.body.authorizationCode||'');
   const nonce=String(req.body.nonce||'');
-  if(!identityToken||!nonce)return res.status(400).json({error:'Нет Apple identity token или nonce'});
-  const p=await appleSignin.verifyIdToken(identityToken,{audience:process.env.APPLE_CLIENT_ID,nonce,ignoreExpiration:false});
+  if(!authorizationCode||!nonce)return res.status(400).json({error:'Нет Apple authorization code или nonce'});
+  if(!process.env.APPLE_TEAM_ID||!process.env.APPLE_KEY_ID||!process.env.APPLE_PRIVATE_KEY||!process.env.APPLE_REDIRECT_URI)return res.status(503).json({error:'Apple server credentials are not configured'});
+  const privateKey=process.env.APPLE_PRIVATE_KEY.replace(/\\n/g,'\n');
+  const clientSecret=appleSignin.getClientSecret({clientID:process.env.APPLE_CLIENT_ID,teamID:process.env.APPLE_TEAM_ID,keyIdentifier:process.env.APPLE_KEY_ID,privateKey,expAfter:300});
+  const tokenResponse=await appleSignin.getAuthorizationToken(authorizationCode,{clientID:process.env.APPLE_CLIENT_ID,redirectUri:process.env.APPLE_REDIRECT_URI,clientSecret});
+  const p=await appleSignin.verifyIdToken(tokenResponse.id_token,{audience:process.env.APPLE_CLIENT_ID,nonce,ignoreExpiration:false});
   if(!p?.sub)return res.status(401).json({error:'Недействительный Apple identity token'});
   const user=await providerUser('apple',p.sub,p.email,req.body.name||p.email?.split('@')[0]);
   res.json({token:sign(user),user:publicUser(user)});
