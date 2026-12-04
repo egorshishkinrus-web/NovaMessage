@@ -27,8 +27,7 @@ services:
       APPLE_REDIRECT_URI: ${APPLE_REDIRECT_URI:-}
       FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
       TURN_URLS: ${TURN_URLS:-}
-      TURN_USERNAME: ${TURN_USERNAME:-}
-      TURN_CREDENTIAL: ${TURN_CREDENTIAL:-}
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:-}
     volumes:
       - nova_uploads:/app/uploads
     ports:
@@ -43,8 +42,8 @@ services:
     command:
       - -n
       - --log-file=stdout
-      - --lt-cred-mech
-      - --user=${TURN_USERNAME:?Set TURN_USERNAME in .env}:${TURN_CREDENTIAL:?Set TURN_CREDENTIAL in .env}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET in .env}
       - --realm=${TURN_REALM:-novamessage}
       - --external-ip=${TURN_PUBLIC_IP:?Set TURN_PUBLIC_IP in .env}
       - --listening-port=3478
